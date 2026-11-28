@@ -1,16 +1,36 @@
-# React + Vite
+# GuardexHQ frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A responsive React and Vite frontend for GuardexHQ. It includes an expanded landing page, a contact page with sample community officers, and a local chat preview. The chat is frontend-only and does not send messages to real officers.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+## Checks
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```sh
+npm run lint
+npm run build
+```
 
-## Expanding the ESLint configuration
+## Structure
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `src/pages/landing/Landing.jsx` — landing page and service highlights
+- `src/pages/contact/Contact.jsx` — contact page and officer selection
+- `src/components/ChatPanel.jsx` — local, interactive chat preview
+- `src/components/Reveal.jsx` — accessible scroll-triggered section reveals
+- `src/components/SiteHeader.jsx` and `SiteFooter.jsx` — shared site chrome
+- `src/assets/photos/` — locally bundled community photographs
+- `public/guardexhq-icon.svg` and `public/social-card.svg` — favicon and link-preview artwork
+
+## Photo sources
+
+Community photos are downloaded from Unsplash and bundled locally:
+
+- [Community gathering photo](https://images.unsplash.com/photo-1529156069898-49953e39b3ac)
+- [Community conversation photo](https://images.unsplash.com/photo-1511632765486-a01980e01a18)
+
+The share-preview URL in `index.html` uses `https://guardexhq.site/social-card.svg`; update it if the production domain changes.
