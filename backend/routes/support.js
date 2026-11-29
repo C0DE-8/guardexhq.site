@@ -1,5 +1,5 @@
 const express = require('express')
-const { createSession, getSession, requireRole, writeCookie } = require('./session-auth')
+const { createVisitorSession, getVisitorSession, requireRole, writeCookie } = require('./session-auth')
 
 const router = express.Router()
 
@@ -25,7 +25,7 @@ async function findOrCreateOpenConversation(db, visitor) {
 
 router.get('/session', async (req, res) => {
   try {
-    const session = await getSession(req)
+    const session = await getVisitorSession(req)
     if (!session || session.role !== 'visitor') return res.status(401).json({ error: 'No visitor session.' })
     return res.json({ visitor: { name: session.name, email: session.email } })
   } catch (error) {
@@ -41,7 +41,7 @@ router.post('/session', async (req, res) => {
   }
 
   try {
-    const current = await getSession(req)
+    const current = await getVisitorSession(req)
     if (current?.role === 'visitor') {
       if (current.email !== email) return res.status(409).json({ error: 'This browser already has a support session for another email address.' })
       return res.json({ visitor: { name: current.name, email: current.email }, resumed: true })
@@ -49,8 +49,8 @@ router.post('/session', async (req, res) => {
 
     const db = req.app.locals.db
     if (!db) return res.status(503).json({ error: 'Support chat is temporarily unavailable.' })
-    const created = await createSession(db, { role: 'visitor', name, email })
-    writeCookie(res, created.token)
+    const created = await createVisitorSession(db, { name, email })
+    writeCookie(res, created.token, 'visitor')
     return res.status(201).json({ visitor: { name, email }, resumed: false })
   } catch (error) {
     return res.status(503).json({ error: error.message })

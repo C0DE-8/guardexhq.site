@@ -9,7 +9,7 @@ function SiteFooter({ onNavigate }) {
         <div className="footer-links">
           <a href="/" onClick={(event) => onNavigate(event, '/')}>Home</a>
           <a href="/contact" onClick={(event) => onNavigate(event, '/contact')}>Contact</a>
-          <a href="/admin" onClick={(event) => onNavigate(event, '/admin')}>Admin</a>
+          <a href="/admin/auth" onClick={(event) => onNavigate(event, '/admin/auth')}>Admin</a>
           <span>© 2026 GuardexHQ</span>
         </div>
       </div>

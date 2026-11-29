@@ -1,29 +1,25 @@
 const express = require('express')
-const { clearCookie, createSession, getSession, requireRole, verifyAdminPassword, writeCookie } = require('./session-auth')
+const crypto = require('node:crypto')
+const { clearCookie, createAdminSession, getAdminSession, hashPassword, requireRole, verifyAdminPassword, writeCookie } = require('./session-auth')
 
 const router = express.Router()
 
 router.post('/login', async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase()
   const password = String(req.body?.password || '')
-  const configuredEmail = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase()
-  const passwordHash = process.env.ADMIN_PASSWORD_HASH
-
-  if (!configuredEmail || !passwordHash) {
-    return res.status(503).json({ error: 'Admin login is not configured. Set ADMIN_EMAIL and ADMIN_PASSWORD_HASH on the server.' })
-  }
-  if (email !== configuredEmail || !verifyAdminPassword(password, passwordHash)) {
-    return res.status(401).json({ error: 'Email or password is incorrect.' })
-  }
 
   try {
-    const created = await createSession(req.app.locals.db, {
-      role: 'admin',
-      name: process.env.ADMIN_NAME || 'GuardexHQ Support',
-      email: configuredEmail,
-    })
-    writeCookie(res, created.token)
-    return res.json({ admin: { name: created.name, email: created.email } })
+    const rows = await req.app.locals.db.query(
+      'SELECT id, name, email, password_hash AS passwordHash, must_change_password AS mustChangePassword FROM admin_users WHERE email = ? AND is_active = 1 LIMIT 1',
+      [email],
+    )
+    const account = rows[0]
+    if (!account || !verifyAdminPassword(password, account.passwordHash)) {
+      return res.status(401).json({ error: 'Email or password is incorrect.' })
+    }
+    const created = await createAdminSession(req.app.locals.db, { adminUserId: account.id })
+    writeCookie(res, created.token, 'admin')
+    return res.json({ admin: { name: account.name, email: account.email, mustChangePassword: Boolean(account.mustChangePassword) } })
   } catch (error) {
     return res.status(503).json({ error: error.message })
   }
@@ -31,9 +27,9 @@ router.post('/login', async (req, res) => {
 
 router.get('/session', async (req, res) => {
   try {
-    const session = await getSession(req)
-    if (!session || session.role !== 'admin') return res.status(401).json({ error: 'Admin session required.' })
-    return res.json({ admin: { name: session.name, email: session.email } })
+    const session = await getAdminSession(req)
+    if (!session) return res.status(401).json({ error: 'Admin session required.' })
+    return res.json({ admin: { name: session.name, email: session.email, mustChangePassword: Boolean(session.mustChangePassword) } })
   } catch (error) {
     return res.status(503).json({ error: error.message })
   }
@@ -41,12 +37,64 @@ router.get('/session', async (req, res) => {
 
 router.post('/logout', async (req, res) => {
   try {
-    const session = await getSession(req)
-    if (session?.role === 'admin') await req.app.locals.db.execute('DELETE FROM support_sessions WHERE id = ?', [session.id])
-    clearCookie(res)
+    const session = await getAdminSession(req)
+    if (session) await req.app.locals.db.execute('DELETE FROM admin_sessions WHERE id = ?', [session.id])
+    clearCookie(res, 'admin')
     return res.json({ ok: true })
   } catch (error) {
     return res.status(503).json({ error: error.message })
+  }
+})
+
+router.get('/profile', async (req, res) => {
+  const session = await requireRole(req, res, 'admin')
+  if (!session) return
+  try {
+    const rows = await req.app.locals.db.query(
+      'SELECT id, name, email, must_change_password AS mustChangePassword FROM admin_users WHERE id = ? AND is_active = 1 LIMIT 1',
+      [session.adminUserId],
+    )
+    if (!rows[0]) return res.status(404).json({ error: 'Admin account not found.' })
+    return res.json({ admin: { ...rows[0], mustChangePassword: Boolean(rows[0].mustChangePassword) } })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.patch('/profile', async (req, res) => {
+  const session = await requireRole(req, res, 'admin')
+  if (!session) return
+
+  const name = String(req.body?.name || '').trim().slice(0, 120)
+  const email = String(req.body?.email || '').trim().toLowerCase()
+  const currentPassword = String(req.body?.currentPassword || '')
+  const newPassword = String(req.body?.newPassword || '')
+  if (name.length < 2) return res.status(400).json({ error: 'Name must be at least 2 characters.' })
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ error: 'Enter a valid email address.' })
+  if (newPassword && newPassword.length < 8) return res.status(400).json({ error: 'New password must have at least 8 characters.' })
+
+  try {
+    const db = req.app.locals.db
+    const rows = await db.query('SELECT password_hash AS passwordHash, must_change_password AS mustChangePassword FROM admin_users WHERE id = ? AND is_active = 1 LIMIT 1', [session.adminUserId])
+    const account = rows[0]
+    if (!account || !verifyAdminPassword(currentPassword, account.passwordHash)) {
+      return res.status(401).json({ error: 'Enter your current password to save account changes.' })
+    }
+    if (account.mustChangePassword && !newPassword) {
+      return res.status(400).json({ error: 'Change the temporary password before continuing.' })
+    }
+    const duplicate = await db.query('SELECT id FROM admin_users WHERE email = ? AND id <> ? LIMIT 1', [email, session.adminUserId])
+    if (duplicate[0]) return res.status(409).json({ error: 'That email address is already used by another admin.' })
+
+    const passwordHash = newPassword ? hashPassword(newPassword) : account.passwordHash
+    await db.execute(
+      'UPDATE admin_users SET name = ?, email = ?, password_hash = ?, must_change_password = 0 WHERE id = ?',
+      [name, email, passwordHash, session.adminUserId],
+    )
+    await db.execute('DELETE FROM admin_sessions WHERE admin_user_id = ? AND id <> ?', [session.adminUserId, session.id])
+    return res.json({ admin: { name, email, mustChangePassword: false } })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
   }
 })
 
@@ -54,6 +102,66 @@ router.use(async (req, res, next) => {
   const session = await requireRole(req, res, 'admin')
   if (!session) return
   next()
+})
+
+router.get('/safety-tips', async (req, res) => {
+  try {
+    const tips = await req.app.locals.db.query(
+      'SELECT id, title, summary, category, is_published AS isPublished, sort_order AS sortOrder FROM safety_tips ORDER BY sort_order ASC, id ASC',
+    )
+    return res.json({ tips })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.post('/safety-tips', async (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 180)
+  const summary = String(req.body?.summary || '').trim().slice(0, 4000)
+  const category = String(req.body?.category || '').trim().slice(0, 80)
+  const sortOrder = Number.isInteger(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 0
+  if (!title || !summary || !category) return res.status(400).json({ error: 'Title, tip text, and category are required.' })
+  try {
+    const slugBase = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90) || 'tip'
+    const slug = `${slugBase}-${crypto.randomBytes(4).toString('hex')}`
+    const isPublished = req.body?.isPublished === false ? 0 : 1
+    await req.app.locals.db.execute(
+      'INSERT INTO safety_tips (slug, title, summary, category, is_published, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+      [slug, title, summary, category, isPublished, sortOrder],
+    )
+    const rows = await req.app.locals.db.query(
+      'SELECT id, title, summary, category, is_published AS isPublished, sort_order AS sortOrder FROM safety_tips WHERE slug = ? LIMIT 1',
+      [slug],
+    )
+    return res.status(201).json({ tip: rows[0] })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.patch('/safety-tips/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  const title = String(req.body?.title || '').trim().slice(0, 180)
+  const summary = String(req.body?.summary || '').trim().slice(0, 4000)
+  const category = String(req.body?.category || '').trim().slice(0, 80)
+  const sortOrder = Number.isInteger(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : 0
+  const isPublished = req.body?.isPublished ? 1 : 0
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid safety tip ID.' })
+  if (!title || !summary || !category) return res.status(400).json({ error: 'Title, tip text, and category are required.' })
+  try {
+    await req.app.locals.db.execute(
+      'UPDATE safety_tips SET title = ?, summary = ?, category = ?, is_published = ?, sort_order = ? WHERE id = ?',
+      [title, summary, category, isPublished, sortOrder, id],
+    )
+    const rows = await req.app.locals.db.query(
+      'SELECT id, title, summary, category, is_published AS isPublished, sort_order AS sortOrder FROM safety_tips WHERE id = ? LIMIT 1',
+      [id],
+    )
+    if (!rows[0]) return res.status(404).json({ error: 'Safety tip not found.' })
+    return res.json({ tip: rows[0] })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
 })
 
 router.get('/conversations', async (req, res) => {

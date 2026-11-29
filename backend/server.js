@@ -9,9 +9,18 @@ const supportRouter = require('./routes/support')
 
 const app = express()
 const port = Number(process.env.PORT || 4000)
-const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
+const allowedOrigins = String(process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean)
 
-app.use(cors({ origin: allowedOrigin, credentials: true }))
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) return callback(null, true)
+    return callback(new Error('This website origin is not allowed by the API.'))
+  },
+  credentials: true,
+}))
 app.use(express.json({ limit: '32kb' }))
 
 function dbConfigMissing() {

@@ -4,8 +4,6 @@ import api from '../../lib/api.js'
 function Admin() {
   const [admin, setAdmin] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [credentials, setCredentials] = useState({ email: '', password: '' })
-  const [authError, setAuthError] = useState('')
   const [statusFilter, setStatusFilter] = useState('open')
   const [conversations, setConversations] = useState([])
   const [selectedId, setSelectedId] = useState(null)
@@ -14,15 +12,53 @@ function Admin() {
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [activeView, setActiveView] = useState('inbox')
+  const [profile, setProfile] = useState({ name: '', email: '', currentPassword: '', newPassword: '' })
+  const [profileError, setProfileError] = useState('')
+  const [profileSaved, setProfileSaved] = useState(false)
+  const [tips, setTips] = useState([])
+  const [tipForm, setTipForm] = useState(null)
+  const [tipError, setTipError] = useState('')
+  const [tipSaved, setTipSaved] = useState(false)
 
   useEffect(() => {
     let active = true
     api.get('/admin/session')
-      .then(({ data }) => { if (active) setAdmin(data.admin) })
-      .catch(() => {})
+      .then(({ data }) => {
+        if (!active) return
+        setAdmin(data.admin)
+        if (data.admin.mustChangePassword) setActiveView('account')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        if (requestError.response?.status === 401) window.location.replace('/admin/auth')
+        else setError(requestError.response?.data?.error || 'Could not check admin session.')
+      })
       .finally(() => { if (active) setAuthLoading(false) })
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!admin) return undefined
+    let active = true
+    api.get('/admin/profile').then(({ data }) => {
+      if (active) setProfile((current) => ({ ...current, name: data.admin.name, email: data.admin.email }))
+    }).catch((requestError) => {
+      if (active) setProfileError(requestError.response?.data?.error || 'Could not load admin profile.')
+    })
+    return () => { active = false }
+  }, [admin])
+
+  useEffect(() => {
+    if (!admin || activeView !== 'safety') return undefined
+    let active = true
+    api.get('/admin/safety-tips').then(({ data }) => {
+      if (active) setTips(data.tips)
+    }).catch((requestError) => {
+      if (active) setTipError(requestError.response?.data?.error || 'Could not load safety tips.')
+    })
+    return () => { active = false }
+  }, [activeView, admin])
 
   const refreshConversations = useCallback(async () => {
     const { data } = await api.get('/admin/conversations', { params: { status: statusFilter } })
@@ -63,24 +99,10 @@ function Admin() {
     }
   }, [admin, refreshMessages, selectedId])
 
-  async function login(event) {
-    event.preventDefault()
-    setAuthError('')
-    setBusy(true)
-    try {
-      const { data } = await api.post('/admin/login', credentials)
-      setAdmin(data.admin)
-      setCredentials({ email: '', password: '' })
-    } catch (requestError) {
-      setAuthError(requestError.response?.data?.error || 'Could not sign in.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function logout() {
     await api.post('/admin/logout').catch(() => {})
     setAdmin(null)
+    setActiveView('inbox')
     setConversation(null)
     setMessages([])
     setSelectedId(null)
@@ -116,42 +138,112 @@ function Admin() {
     }
   }
 
+  async function saveProfile(event) {
+    event.preventDefault()
+    setProfileError('')
+    setProfileSaved(false)
+    setBusy(true)
+    try {
+      const { data } = await api.patch('/admin/profile', profile)
+      setAdmin(data.admin)
+      setProfile((current) => ({ ...current, ...data.admin, currentPassword: '', newPassword: '' }))
+      setProfileSaved(true)
+    } catch (requestError) {
+      setProfileError(requestError.response?.data?.error || 'Could not update your account.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function newTip() {
+    setTipSaved(false)
+    setTipError('')
+    setTipForm({ id: null, title: '', summary: '', category: '', sortOrder: tips.length + 1, isPublished: true })
+  }
+
+  async function saveTip(event) {
+    event.preventDefault()
+    if (!tipForm) return
+    setBusy(true)
+    setTipError('')
+    setTipSaved(false)
+    try {
+      const path = tipForm.id ? `/admin/safety-tips/${tipForm.id}` : '/admin/safety-tips'
+      const { data } = tipForm.id ? await api.patch(path, tipForm) : await api.post(path, tipForm)
+      setTips((current) => {
+        const next = tipForm.id ? current.map((tip) => tip.id === data.tip.id ? data.tip : tip) : [...current, data.tip]
+        return next.sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder) || Number(a.id) - Number(b.id))
+      })
+      setTipForm(null)
+      setTipSaved(true)
+    } catch (requestError) {
+      setTipError(requestError.response?.data?.error || 'Could not save this safety tip.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (authLoading) return <main className="admin-loading">Checking admin session…</main>
 
-  if (!admin) {
-    return (
-      <main className="admin-login-wrap">
-        <form className="admin-login-card" onSubmit={login}>
-          <div className="eyebrow"><span /> GUARDEXHQ SUPPORT</div>
-          <h1>Admin sign in</h1>
-          <p>Sign in to view and reply to community support conversations.</p>
-          <label htmlFor="admin-email">Admin email</label>
-          <input id="admin-email" autoComplete="username" onChange={(event) => setCredentials({ ...credentials, email: event.target.value })} required type="email" value={credentials.email} />
-          <label htmlFor="admin-password">Password</label>
-          <input id="admin-password" autoComplete="current-password" onChange={(event) => setCredentials({ ...credentials, password: event.target.value })} required type="password" value={credentials.password} />
-          {authError && <p className="admin-error" role="alert">{authError}</p>}
-          <button className="button button-primary" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
-          <a href="/">Return to GuardexHQ</a>
-        </form>
-      </main>
-    )
-  }
+  if (!admin) return <main className="admin-loading">{authLoading ? 'Checking admin session…' : <a href="/admin/auth">Continue to admin sign in</a>}</main>
 
   return (
     <main className="admin-page">
       <header className="admin-topbar">
-        <div><div className="eyebrow"><span /> GUARDEXHQ SUPPORT</div><h1>Message inbox</h1></div>
+        <div><div className="eyebrow"><span /> GUARDEXHQ SUPPORT</div><h1>Admin dashboard</h1></div>
         <div className="admin-account"><span>{admin.name}<small>{admin.email}</small></span><button type="button" onClick={logout}>Sign out</button></div>
       </header>
+      <nav className="admin-nav" aria-label="Admin dashboard">
+        {[['inbox', 'Inbox'], ['safety', 'Safety tips'], ['account', 'Account']].map(([view, label]) => (
+          <button className={activeView === view ? 'active' : ''} disabled={admin.mustChangePassword && view !== 'account'} key={view} onClick={() => setActiveView(view)} type="button">{label}</button>
+        ))}
+      </nav>
+      {admin.mustChangePassword && <p className="admin-force-password">Change the temporary password before using the support dashboard.</p>}
       {error && <p className="admin-error" role="alert">{error}</p>}
-      <div className="admin-workspace">
+      {activeView === 'account' ? (
+        <section className="admin-settings-card">
+          <div className="admin-settings-heading"><div><div className="eyebrow"><span /> ACCOUNT SETTINGS</div><h2>Update admin information</h2><p>Manage the email and password used to access this inbox.</p></div></div>
+          <form className="admin-profile-form" onSubmit={saveProfile}>
+            <label htmlFor="profile-name">Display name</label>
+            <input id="profile-name" autoComplete="name" maxLength="120" onChange={(event) => setProfile({ ...profile, name: event.target.value })} required value={profile.name} />
+            <label htmlFor="profile-email">Admin email</label>
+            <input id="profile-email" autoComplete="email" maxLength="254" onChange={(event) => setProfile({ ...profile, email: event.target.value })} required type="email" value={profile.email} />
+            <label htmlFor="profile-current-password">Current password</label>
+            <input id="profile-current-password" autoComplete="current-password" onChange={(event) => setProfile({ ...profile, currentPassword: event.target.value })} required type="password" value={profile.currentPassword} />
+            <label htmlFor="profile-new-password">{admin.mustChangePassword ? 'New password (required)' : 'New password (optional)'}</label>
+            <input id="profile-new-password" autoComplete="new-password" minLength="8" onChange={(event) => setProfile({ ...profile, newPassword: event.target.value })} required={admin.mustChangePassword} type="password" value={profile.newPassword} />
+            <small>Use at least 8 characters. Leave the new password empty to keep the current one.</small>
+            {profileError && <p className="admin-error" role="alert">{profileError}</p>}
+            {profileSaved && <p className="admin-success" role="status">Admin information updated.</p>}
+            <button className="button button-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save changes'}</button>
+          </form>
+        </section>
+      ) : activeView === 'safety' ? (
+        <section className="admin-settings-card admin-tips-card">
+          <div className="admin-settings-heading"><div><div className="eyebrow"><span /> PUBLIC CONTENT</div><h2>Safety tips</h2><p>Published tips appear on the public GuardexHQ homepage.</p></div><button className="button button-primary" onClick={newTip} type="button">Add tip <span aria-hidden="true">+</span></button></div>
+          {tipError && <p className="admin-error" role="alert">{tipError}</p>}
+          {tipSaved && <p className="admin-success" role="status">Safety tip saved.</p>}
+          {tipForm && <form className="admin-tip-form" onSubmit={saveTip}>
+            <h3>{tipForm.id ? 'Edit safety tip' : 'Add a safety tip'}</h3>
+            <label htmlFor="tip-title">Title</label><input id="tip-title" maxLength="180" onChange={(event) => setTipForm({ ...tipForm, title: event.target.value })} required value={tipForm.title} />
+            <label htmlFor="tip-category">Category</label><input id="tip-category" maxLength="80" onChange={(event) => setTipForm({ ...tipForm, category: event.target.value })} required value={tipForm.category} />
+            <label htmlFor="tip-summary">Tip text</label><textarea id="tip-summary" maxLength="4000" onChange={(event) => setTipForm({ ...tipForm, summary: event.target.value })} required value={tipForm.summary} />
+            <div className="admin-tip-form-row"><label>Display order<input min="0" onChange={(event) => setTipForm({ ...tipForm, sortOrder: event.target.value })} type="number" value={tipForm.sortOrder} /></label><label className="admin-checkbox"><input checked={tipForm.isPublished} onChange={(event) => setTipForm({ ...tipForm, isPublished: event.target.checked })} type="checkbox" /> Publish on homepage</label></div>
+            <div className="admin-tip-form-actions"><button className="button button-primary" disabled={busy} type="submit">Save tip</button><button onClick={() => setTipForm(null)} type="button">Cancel</button></div>
+          </form>}
+          <div className="admin-tip-list">{tips.map((tip) => <article className="admin-tip-row" key={tip.id}>
+            <div><span className={`admin-tip-status ${tip.isPublished ? 'published' : ''}`}>{tip.isPublished ? 'Published' : 'Draft'}</span><h3>{tip.title}</h3><p>{tip.summary}</p><small>{tip.category} · Order {tip.sortOrder}</small></div>
+            <button onClick={() => { setTipSaved(false); setTipError(''); setTipForm({ ...tip, isPublished: Boolean(tip.isPublished) }) }} type="button">Edit</button>
+          </article>)}</div>
+        </section>
+      ) : <div className="admin-workspace">
         <aside className="admin-conversation-list">
           <div className="admin-list-head"><strong>Conversations</strong><span>{conversations.length}</span></div>
           <div className="admin-filter-tabs">
             {['open', 'closed'].map((status) => <button className={statusFilter === status ? 'selected' : ''} key={status} onClick={() => { setStatusFilter(status); setSelectedId(null); setConversation(null); setMessages([]) }} type="button">{status === 'open' ? 'Open' : 'Closed'}</button>)}
           </div>
           {conversations.length === 0 ? <p className="admin-empty-list">No {statusFilter} conversations.</p> : conversations.map((item) => (
-            <button className={`admin-conversation-item${selectedId === item.id ? ' active' : ''}`} key={item.id} onClick={() => setSelectedId(item.id)} type="button">
+            <button className={`admin-conversation-item${selectedId === item.id ? ' active' : ''}`} key={item.id} onClick={() => { setSelectedId(item.id); setConversation(null); setMessages([]) }} type="button">
               <span className="admin-conversation-meta"><strong>{item.visitorName}</strong><time>{new Date(item.updatedAt).toLocaleString()}</time></span>
               <span className="admin-conversation-email">{item.visitorEmail}</span>
               <span className="admin-conversation-preview">{item.lastMessage || 'Conversation started'}</span>
@@ -177,7 +269,7 @@ function Admin() {
             </>
           )}
         </section>
-      </div>
+      </div>}
     </main>
   )
 }
