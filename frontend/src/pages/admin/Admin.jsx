@@ -7,6 +7,7 @@ function Admin() {
   const [statusFilter, setStatusFilter] = useState('open')
   const [conversations, setConversations] = useState([])
   const [selectedId, setSelectedId] = useState(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [conversation, setConversation] = useState(null)
   const [messages, setMessages] = useState([])
   const [reply, setReply] = useState('')
@@ -27,6 +28,29 @@ function Admin() {
   useEffect(() => () => {
     if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
   }, [])
+
+  useEffect(() => {
+    if (!deleteDialogOpen) return undefined
+    function closeOnEscape(event) {
+      if (event.key === 'Escape' && !busy) setDeleteDialogOpen(false)
+      if (event.key === 'Tab') {
+        const dialog = document.getElementById('delete-chat-dialog')
+        const buttons = dialog?.querySelectorAll('button:not([disabled])')
+        if (!buttons?.length) return
+        const first = buttons[0]
+        const last = buttons[buttons.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [busy, deleteDialogOpen])
 
   function chooseReplyImage(file) {
     if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
@@ -165,7 +189,7 @@ function Admin() {
   }
 
   async function deleteConversation() {
-    if (!selectedId || busy || !window.confirm('Delete this conversation and its shared images? This cannot be undone.')) return
+    if (!selectedId || busy) return
     const deletedId = selectedId
     setBusy(true)
     setError('')
@@ -176,6 +200,7 @@ function Admin() {
       setSelectedId(remaining[0]?.id ?? null)
       setConversation(null)
       setMessages([])
+      setDeleteDialogOpen(false)
       await refreshConversations()
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Could not delete this conversation.')
@@ -303,7 +328,7 @@ function Admin() {
                 <div><h2>{conversation?.visitorName || 'Loading conversation…'}</h2><p>{conversation?.visitorEmail}</p></div>
                 {conversation && <div className="admin-thread-actions">
                   <button type="button" onClick={() => updateStatus(conversation.status === 'open' ? 'closed' : 'open')}>{conversation.status === 'open' ? 'Close conversation' : 'Reopen conversation'}</button>
-                  <button className="admin-delete-button" disabled={busy} type="button" onClick={deleteConversation}>Delete</button>
+                  <button className="admin-delete-button" disabled={busy} type="button" onClick={() => setDeleteDialogOpen(true)}>Delete</button>
                 </div>}
               </header>
               <div className="admin-thread-messages" aria-live="polite">
@@ -328,6 +353,21 @@ function Admin() {
               </form> : <p className="admin-closed-note">This conversation is closed.</p>}
             </>
           )}
+        </section>
+      </div>}
+      {deleteDialogOpen && <div className="admin-modal-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) setDeleteDialogOpen(false)
+      }}>
+        <section className="admin-confirm-modal" id="delete-chat-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-chat-title" aria-describedby="delete-chat-description">
+          <span className="admin-modal-icon" aria-hidden="true">!</span>
+          <div className="eyebrow"><span /> CONVERSATION</div>
+          <h2 id="delete-chat-title">Delete this chat?</h2>
+          <p id="delete-chat-description">This permanently deletes the conversation and its shared images. You can close the chat instead if you may need it later.</p>
+          {error && <p className="admin-error" role="alert">{error}</p>}
+          <div className="admin-modal-actions">
+            <button autoFocus className="admin-modal-cancel" disabled={busy} onClick={() => setDeleteDialogOpen(false)} type="button">Keep conversation</button>
+            <button className="admin-modal-delete" disabled={busy} onClick={deleteConversation} type="button">{busy ? 'Deleting…' : 'Delete chat'}</button>
+          </div>
         </section>
       </div>}
     </main>

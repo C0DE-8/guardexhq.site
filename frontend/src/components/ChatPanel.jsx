@@ -10,6 +10,7 @@ function ChatPanel({ officer, onClose }) {
   const [selectedImage, setSelectedImage] = useState(null)
   const [imagePreview, setImagePreview] = useState('')
   const imagePreviewUrl = useRef('')
+  const visitorRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +33,8 @@ function ChatPanel({ officer, onClose }) {
       setMessages(data.messages || [])
     } catch (requestError) {
       if (requestError.response?.status === 401) {
-        setIdentity({ name: visitor?.name || '', email: visitor?.email || '' })
+        setIdentity({ name: visitorRef.current?.name || '', email: visitorRef.current?.email || '' })
+        visitorRef.current = null
         setVisitor(null)
         setConversation(null)
         setMessages([])
@@ -40,13 +42,14 @@ function ChatPanel({ officer, onClose }) {
       }
       throw requestError
     }
-  }, [visitor])
+  }, [])
 
   useEffect(() => {
     let active = true
     api.get('/support/session')
       .then(async ({ data }) => {
         if (!active) return
+        visitorRef.current = data.visitor
         setVisitor(data.visitor)
         await refreshMessages()
       })
@@ -72,6 +75,7 @@ function ChatPanel({ officer, onClose }) {
     setLoading(true)
     try {
       const { data } = await api.post('/support/session', identity)
+      visitorRef.current = data.visitor
       setVisitor(data.visitor)
       await refreshMessages()
     } catch (requestError) {
@@ -111,7 +115,8 @@ function ChatPanel({ officer, onClose }) {
       await refreshMessages()
     } catch (requestError) {
       if (requestError.response?.status === 401) {
-        setIdentity({ name: visitor?.name || '', email: visitor?.email || '' })
+        setIdentity({ name: visitorRef.current?.name || '', email: visitorRef.current?.email || '' })
+        visitorRef.current = null
         setVisitor(null)
         setConversation(null)
         setMessages([])
