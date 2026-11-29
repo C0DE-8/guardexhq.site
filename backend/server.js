@@ -6,6 +6,7 @@ const healthRouter = require('./routes/health')
 const adminRouter = require('./routes/admin')
 const safetyTipsRouter = require('./routes/safety-tips')
 const supportRouter = require('./routes/support')
+const teamRouter = require('./routes/team')
 
 const app = express()
 const port = Number(process.env.PORT || 4000)
@@ -45,6 +46,7 @@ app.locals.db = db
 app.use('/health', healthRouter)
 app.use('/api/health', healthRouter)
 app.use('/api/safety-tips', safetyTipsRouter)
+app.use('/api/team', teamRouter)
 app.use(['/api/support', '/api/admin'], (_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store')
   next()

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ChatPanel from '../../components/ChatPanel.jsx'
+import api from '../../lib/api.js'
 
-const officers = [
+const defaultOfficers = [
   {
     initials: 'CS',
     name: 'Community Support',
@@ -25,8 +26,21 @@ const officers = [
   },
 ]
 
+function getInitials(name) {
+  return String(name || '').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+}
+
 function Contact() {
   const [activeOfficer, setActiveOfficer] = useState(null)
+  const [officers, setOfficers] = useState(defaultOfficers)
+
+  useEffect(() => {
+    let active = true
+    api.get('/team').then(({ data }) => {
+      if (active && data.members?.length) setOfficers(data.members)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   return (
     <div className="contact-page">
@@ -48,8 +62,8 @@ function Contact() {
 
         <div className="officer-list">
           {officers.map((officer) => (
-            <article className="officer-card" key={officer.initials}>
-              <div className={`officer-avatar avatar-${officer.color}`} aria-hidden="true">{officer.initials}</div>
+            <article className="officer-card" key={officer.id || officer.name}>
+              <div className={`officer-avatar avatar-${officer.color}`} aria-hidden="true">{officer.initials || getInitials(officer.name)}</div>
               <div className="officer-info">
                 <div className="officer-name-row">
                   <h3>{officer.name}</h3>
@@ -57,7 +71,7 @@ function Contact() {
                 <span className="officer-role">{officer.role}</span>
                 <p>{officer.detail}</p>
               </div>
-              <button className="chat-button" type="button" onClick={() => setActiveOfficer(officer)}>
+              <button className="chat-button" type="button" onClick={() => setActiveOfficer({ ...officer, initials: officer.initials || getInitials(officer.name) })}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v12H11l-5 3v-3H4z" /><path d="M8 10h8m-8 3h5" /></svg>
                 Message us <span aria-hidden="true">↗</span>
               </button>

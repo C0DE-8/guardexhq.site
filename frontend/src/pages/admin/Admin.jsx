@@ -24,17 +24,25 @@ function Admin() {
   const [tipForm, setTipForm] = useState(null)
   const [tipError, setTipError] = useState('')
   const [tipSaved, setTipSaved] = useState(false)
+  const [team, setTeam] = useState([])
+  const [teamForm, setTeamForm] = useState(null)
+  const [teamError, setTeamError] = useState('')
+  const [teamSaved, setTeamSaved] = useState(false)
+  const [teamDeleteTarget, setTeamDeleteTarget] = useState(null)
 
   useEffect(() => () => {
     if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
   }, [])
 
   useEffect(() => {
-    if (!deleteDialogOpen) return undefined
+    if (!deleteDialogOpen && !teamDeleteTarget) return undefined
     function closeOnEscape(event) {
-      if (event.key === 'Escape' && !busy) setDeleteDialogOpen(false)
+      if (event.key === 'Escape' && !busy) {
+        setDeleteDialogOpen(false)
+        setTeamDeleteTarget(null)
+      }
       if (event.key === 'Tab') {
-        const dialog = document.getElementById('delete-chat-dialog')
+        const dialog = document.querySelector('.admin-confirm-modal')
         const buttons = dialog?.querySelectorAll('button:not([disabled])')
         if (!buttons?.length) return
         const first = buttons[0]
@@ -50,7 +58,7 @@ function Admin() {
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [busy, deleteDialogOpen])
+  }, [busy, deleteDialogOpen, teamDeleteTarget])
 
   function chooseReplyImage(file) {
     if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
@@ -98,6 +106,17 @@ function Admin() {
       if (active) setTips(data.tips)
     }).catch((requestError) => {
       if (active) setTipError(requestError.response?.data?.error || 'Could not load safety tips.')
+    })
+    return () => { active = false }
+  }, [activeView, admin])
+
+  useEffect(() => {
+    if (!admin || activeView !== 'team') return undefined
+    let active = true
+    api.get('/admin/team').then(({ data }) => {
+      if (active) setTeam(data.members || [])
+    }).catch((requestError) => {
+      if (active) setTeamError(requestError.response?.data?.error || 'Could not load team members.')
     })
     return () => { active = false }
   }, [activeView, admin])
@@ -254,6 +273,49 @@ function Admin() {
     }
   }
 
+  function newTeamMember() {
+    setTeamSaved(false)
+    setTeamError('')
+    setTeamForm({ id: null, name: '', role: '', detail: '', color: 'sage', sortOrder: team.length + 1 })
+  }
+
+  async function saveTeamMember(event) {
+    event.preventDefault()
+    if (!teamForm) return
+    setBusy(true)
+    setTeamError('')
+    setTeamSaved(false)
+    try {
+      const path = teamForm.id ? `/admin/team/${teamForm.id}` : '/admin/team'
+      const { data } = teamForm.id ? await api.patch(path, teamForm) : await api.post(path, teamForm)
+      setTeam((current) => {
+        const next = teamForm.id ? current.map((item) => item.id === data.member.id ? data.member : item) : [...current, data.member]
+        return next.sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder) || Number(a.id) - Number(b.id))
+      })
+      setTeamForm(null)
+      setTeamSaved(true)
+    } catch (requestError) {
+      setTeamError(requestError.response?.data?.error || 'Could not save this team member.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteTeamMember() {
+    if (!teamDeleteTarget || busy) return
+    setBusy(true)
+    setTeamError('')
+    try {
+      await api.delete(`/admin/team/${teamDeleteTarget.id}`)
+      setTeam((current) => current.filter((item) => item.id !== teamDeleteTarget.id))
+      setTeamDeleteTarget(null)
+    } catch (requestError) {
+      setTeamError(requestError.response?.data?.error || 'Could not delete this team member.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (authLoading) return <main className="admin-loading">Checking admin session…</main>
 
   if (!admin) return <main className="admin-loading">{authLoading ? 'Checking admin session…' : <a href="/admin/auth">Continue to admin sign in</a>}</main>
@@ -265,7 +327,7 @@ function Admin() {
         <div className="admin-account"><span>{admin.name}<small>{admin.email}</small></span><button type="button" onClick={logout}>Sign out</button></div>
       </header>
       <nav className="admin-nav" aria-label="Admin dashboard">
-        {[['inbox', 'Inbox'], ['safety', 'Safety tips'], ['account', 'Account']].map(([view, label]) => (
+        {[['inbox', 'Inbox'], ['safety', 'Safety tips'], ['team', 'Meet the team'], ['account', 'Account']].map(([view, label]) => (
           <button className={activeView === view ? 'active' : ''} disabled={admin.mustChangePassword && view !== 'account'} key={view} onClick={() => setActiveView(view)} type="button">{label}</button>
         ))}
       </nav>
@@ -305,6 +367,33 @@ function Admin() {
           <div className="admin-tip-list">{tips.map((tip) => <article className="admin-tip-row" key={tip.id}>
             <div><span className={`admin-tip-status ${tip.isPublished ? 'published' : ''}`}>{tip.isPublished ? 'Published' : 'Draft'}</span><h3>{tip.title}</h3><p>{tip.summary}</p><small>{tip.category} · Order {tip.sortOrder}</small></div>
             <button onClick={() => { setTipSaved(false); setTipError(''); setTipForm({ ...tip, isPublished: Boolean(tip.isPublished) }) }} type="button">Edit</button>
+          </article>)}</div>
+        </section>
+      ) : activeView === 'team' ? (
+        <section className="admin-settings-card admin-tips-card">
+          <div className="admin-settings-heading">
+            <div><div className="eyebrow"><span /> PUBLIC CONTACT PAGE</div><h2>Meet the team</h2><p>Manage the people and support areas shown on the public contact page.</p></div>
+            <button className="button button-primary" onClick={newTeamMember} type="button">Add team member <span aria-hidden="true">+</span></button>
+          </div>
+          {teamError && <p className="admin-error" role="alert">{teamError}</p>}
+          {teamSaved && <p className="admin-success" role="status">Team member saved.</p>}
+          {teamForm && <form className="admin-tip-form" onSubmit={saveTeamMember}>
+            <h3>{teamForm.id ? 'Update team member' : 'Add a team member'}</h3>
+            <label htmlFor="team-name">Name</label><input id="team-name" autoComplete="name" maxLength="120" onChange={(event) => setTeamForm({ ...teamForm, name: event.target.value })} required value={teamForm.name} />
+            <label htmlFor="team-role">Role</label><input id="team-role" maxLength="100" onChange={(event) => setTeamForm({ ...teamForm, role: event.target.value })} required value={teamForm.role} />
+            <label htmlFor="team-detail">Description</label><input id="team-detail" maxLength="240" onChange={(event) => setTeamForm({ ...teamForm, detail: event.target.value })} required value={teamForm.detail} />
+            <div className="admin-tip-form-row">
+              <label htmlFor="team-color">Avatar color<select id="team-color" onChange={(event) => setTeamForm({ ...teamForm, color: event.target.value })} value={teamForm.color}><option value="sage">Sage</option><option value="sand">Sand</option><option value="blue">Blue</option></select></label>
+              <label>Display order<input min="0" onChange={(event) => setTeamForm({ ...teamForm, sortOrder: event.target.value })} type="number" value={teamForm.sortOrder} /></label>
+            </div>
+            <div className="admin-tip-form-actions"><button className="button button-primary" disabled={busy} type="submit">Save member</button><button onClick={() => setTeamForm(null)} type="button">Cancel</button></div>
+          </form>}
+          <div className="admin-tip-list">{team.map((member) => <article className="admin-tip-row" key={member.id}>
+            <div><span className="admin-tip-status published">Team member</span><h3>{member.name}</h3><p><strong>{member.role}</strong><br />{member.detail}</p><small>Display order {member.sortOrder}</small></div>
+            <div className="admin-team-row-actions">
+              <button onClick={() => { setTeamSaved(false); setTeamError(''); setTeamForm({ ...member }) }} type="button">Edit</button>
+              <button className="admin-team-delete" onClick={() => { setTeamError(''); setTeamDeleteTarget(member) }} type="button">Delete</button>
+            </div>
           </article>)}</div>
         </section>
       ) : <div className="admin-workspace">
@@ -367,6 +456,21 @@ function Admin() {
           <div className="admin-modal-actions">
             <button autoFocus className="admin-modal-cancel" disabled={busy} onClick={() => setDeleteDialogOpen(false)} type="button">Keep conversation</button>
             <button className="admin-modal-delete" disabled={busy} onClick={deleteConversation} type="button">{busy ? 'Deleting…' : 'Delete chat'}</button>
+          </div>
+        </section>
+      </div>}
+      {teamDeleteTarget && <div className="admin-modal-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) setTeamDeleteTarget(null)
+      }}>
+        <section className="admin-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-member-title" aria-describedby="delete-member-description">
+          <span className="admin-modal-icon" aria-hidden="true">!</span>
+          <div className="eyebrow"><span /> PUBLIC CONTACT PAGE</div>
+          <h2 id="delete-member-title">Remove {teamDeleteTarget.name}?</h2>
+          <p id="delete-member-description">This person will no longer appear in Meet the team. You can add them again later.</p>
+          {teamError && <p className="admin-error" role="alert">{teamError}</p>}
+          <div className="admin-modal-actions">
+            <button autoFocus className="admin-modal-cancel" disabled={busy} onClick={() => setTeamDeleteTarget(null)} type="button">Keep member</button>
+            <button className="admin-modal-delete" disabled={busy} onClick={deleteTeamMember} type="button">{busy ? 'Removing…' : 'Remove member'}</button>
           </div>
         </section>
       </div>}

@@ -2,6 +2,7 @@ const express = require('express')
 const crypto = require('node:crypto')
 const { clearCookie, createAdminSession, getAdminSession, hashPassword, requireRole, verifyAdminPassword, writeCookie } = require('./session-auth')
 const { handleImageUpload, storeChatImage } = require('../chat-images')
+const { teamInput } = require('./team')
 
 const router = express.Router()
 
@@ -160,6 +161,73 @@ router.patch('/safety-tips/:id', async (req, res) => {
     )
     if (!rows[0]) return res.status(404).json({ error: 'Safety tip not found.' })
     return res.json({ tip: rows[0] })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.get('/team', async (req, res) => {
+  try {
+    const members = await req.app.locals.db.query(
+      'SELECT id, name, role, detail, color, sort_order AS sortOrder FROM team_members ORDER BY sort_order ASC, id ASC',
+    )
+    return res.json({ members })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.post('/team', async (req, res) => {
+  const member = teamInput(req.body)
+  if (member.name.length < 2 || member.role.length < 2 || !member.detail) {
+    return res.status(400).json({ error: 'Enter a name, role, and short description.' })
+  }
+  try {
+    await req.app.locals.db.execute(
+      'INSERT INTO team_members (name, role, detail, color, sort_order) VALUES (?, ?, ?, ?, ?)',
+      [member.name, member.role, member.detail, member.color, member.sortOrder],
+    )
+    const rows = await req.app.locals.db.query(
+      'SELECT id, name, role, detail, color, sort_order AS sortOrder FROM team_members WHERE name = ? AND role = ? AND detail = ? ORDER BY id DESC LIMIT 1',
+      [member.name, member.role, member.detail],
+    )
+    return res.status(201).json({ member: rows[0] })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.patch('/team/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  const member = teamInput(req.body)
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid team member ID.' })
+  if (member.name.length < 2 || member.role.length < 2 || !member.detail) {
+    return res.status(400).json({ error: 'Enter a name, role, and short description.' })
+  }
+  try {
+    await req.app.locals.db.execute(
+      'UPDATE team_members SET name = ?, role = ?, detail = ?, color = ?, sort_order = ? WHERE id = ?',
+      [member.name, member.role, member.detail, member.color, member.sortOrder, id],
+    )
+    const rows = await req.app.locals.db.query(
+      'SELECT id, name, role, detail, color, sort_order AS sortOrder FROM team_members WHERE id = ? LIMIT 1',
+      [id],
+    )
+    if (!rows[0]) return res.status(404).json({ error: 'Team member not found.' })
+    return res.json({ member: rows[0] })
+  } catch (error) {
+    return res.status(502).json({ error: error.message })
+  }
+})
+
+router.delete('/team/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid team member ID.' })
+  try {
+    const rows = await req.app.locals.db.query('SELECT id FROM team_members WHERE id = ? LIMIT 1', [id])
+    if (!rows[0]) return res.status(404).json({ error: 'Team member not found.' })
+    await req.app.locals.db.execute('DELETE FROM team_members WHERE id = ?', [id])
+    return res.json({ ok: true })
   } catch (error) {
     return res.status(502).json({ error: error.message })
   }

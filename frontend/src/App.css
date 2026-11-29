@@ -1731,7 +1731,7 @@
 .admin-settings-heading p { margin: 0; color: #78847c; font-size: 10px; line-height: 1.6; }
 .admin-profile-form { display: grid; max-width: 520px; grid-template-columns: 1fr; gap: 9px; }
 .admin-profile-form label,.admin-tip-form label { margin-top: 5px; color: #526259; font-size: 10px; font-weight: 700; }
-.admin-profile-form input,.admin-tip-form input,.admin-tip-form textarea { min-height: 40px; padding: 9px 11px; border: 1px solid #dfe5de; border-radius: 6px; color: var(--ink); font: inherit; font-size: 11px; }
+.admin-profile-form input,.admin-tip-form input,.admin-tip-form select,.admin-tip-form textarea { min-height: 40px; padding: 9px 11px; border: 1px solid #dfe5de; border-radius: 6px; color: var(--ink); background: white; font: inherit; font-size: 11px; }
 .admin-profile-form small { color: #828c84; font-size: 9px; }
 .admin-profile-form .button { justify-self: start; margin-top: 8px; border: 0; cursor: pointer; }
 .admin-success { padding: 10px 12px; border: 1px solid #d8e8d8; border-radius: 6px; color: #386547; background: #f0f7ef; font-size: 10px; }
@@ -1754,6 +1754,9 @@
 .admin-tip-row p { margin: 0 0 8px; color: #707d73; font-size: 10px; line-height: 1.6; }
 .admin-tip-row small { color: #849087; font-size: 8px; }
 .admin-tip-row > button { flex: 0 0 auto; }
+.admin-team-row-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.admin-team-row-actions button { min-height: 36px; padding: 0 12px; border: 1px solid #dce4dc; border-radius: 6px; color: #42604e; background: white; cursor: pointer; font-size: 10px; font-weight: 700; }
+.admin-team-row-actions .admin-team-delete { border-color: #eedbd8; color: #a4473e; }
 .admin-tip-status { color: #8a6b35; font-size: 8px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 .admin-tip-status.published { color: #4f7a5e; }
 .admin-account { display: flex; align-items: center; gap: 18px; color: #34483b; font-size: 11px; font-weight: 700; }
