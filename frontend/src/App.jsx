@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Contact from './pages/contact/Contact.jsx'
 import Landing from './pages/landing/Landing.jsx'
+import Admin from './pages/admin/Admin.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import SiteHeader from './components/SiteHeader.jsx'
 import './App.css'
@@ -32,6 +33,9 @@ function App() {
   }
 
   const isContactPage = path === '/contact' || path === '/contact/'
+  const isAdminPage = path === '/admin' || path === '/admin/'
+
+  if (isAdminPage) return <Admin />
 
   return (
     <>

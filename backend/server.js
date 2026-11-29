@@ -3,13 +3,15 @@ require('dotenv').config()
 const cors = require('cors')
 const express = require('express')
 const healthRouter = require('./routes/health')
+const adminRouter = require('./routes/admin')
 const safetyTipsRouter = require('./routes/safety-tips')
+const supportRouter = require('./routes/support')
 
 const app = express()
 const port = Number(process.env.PORT || 4000)
 const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
 
-app.use(cors({ origin: allowedOrigin }))
+app.use(cors({ origin: allowedOrigin, credentials: true }))
 app.use(express.json({ limit: '32kb' }))
 
 function dbConfigMissing() {
@@ -34,6 +36,8 @@ app.locals.db = db
 app.use('/health', healthRouter)
 app.use('/api/health', healthRouter)
 app.use('/api/safety-tips', safetyTipsRouter)
+app.use('/api/support', supportRouter)
+app.use('/api/admin', adminRouter)
 
 app.use((error, _req, res, _next) => {
   console.error(error)

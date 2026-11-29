@@ -3,23 +3,23 @@ import ChatPanel from '../../components/ChatPanel.jsx'
 
 const officers = [
   {
-    initials: 'JM',
-    name: 'Jordan Miller',
-    role: 'Community Liaison',
+    initials: 'CS',
+    name: 'Community Support',
+    role: 'Community liaison',
     detail: 'Neighborhood questions & local resources',
     color: 'sage',
   },
   {
-    initials: 'AK',
-    name: 'Avery Kim',
-    role: 'Youth & Family Officer',
+    initials: 'YF',
+    name: 'Youth & Family Support',
+    role: 'Family outreach',
     detail: 'Youth programs, family support & outreach',
     color: 'sand',
   },
   {
-    initials: 'TC',
-    name: 'Taylor Chen',
-    role: 'Community Safety Officer',
+    initials: 'NS',
+    name: 'Neighborhood Safety',
+    role: 'Safety initiatives',
     detail: 'Safety concerns & community initiatives',
     color: 'blue',
   },
@@ -34,16 +34,16 @@ function Contact() {
         <div className="eyebrow"><span /> WE’RE HERE TO LISTEN</div>
         <h1>A conversation can<br /><span>make a difference.</span></h1>
         <p>Connect with the GuardexHQ community team. Whether you have a question, need a resource, or just want to reach out, we’re here to listen.</p>
-        <div className="availability-note"><span className="online-dot" /> Officers online now <span className="availability-divider">·</span> Usually replies in a few minutes</div>
+        <div className="availability-note"><span className="online-dot" /> Messages go directly to our support inbox <span className="availability-divider">·</span> Replies appear here</div>
       </section>
 
       <section className="officers-section" aria-labelledby="officers-title">
         <div className="officers-heading">
           <div>
             <h2 id="officers-title">Meet the team</h2>
-            <p>Pick the person who can best help with your question.</p>
+            <p>Choose the support area that best fits your question.</p>
           </div>
-          <span className="online-count"><span className="online-dot" /> 3 available</span>
+          <span className="online-count">Support team</span>
         </div>
 
         <div className="officer-list">
@@ -53,14 +53,13 @@ function Contact() {
               <div className="officer-info">
                 <div className="officer-name-row">
                   <h3>{officer.name}</h3>
-                  <span className="status-pill"><span /> Online</span>
                 </div>
                 <span className="officer-role">{officer.role}</span>
                 <p>{officer.detail}</p>
               </div>
               <button className="chat-button" type="button" onClick={() => setActiveOfficer(officer)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v12H11l-5 3v-3H4z" /><path d="M8 10h8m-8 3h5" /></svg>
-                Chat now <span aria-hidden="true">↗</span>
+                Message us <span aria-hidden="true">↗</span>
               </button>
             </article>
           ))}
