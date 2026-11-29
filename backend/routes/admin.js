@@ -1,6 +1,7 @@
 const express = require('express')
 const crypto = require('node:crypto')
 const { clearCookie, createAdminSession, getAdminSession, hashPassword, requireRole, verifyAdminPassword, writeCookie } = require('./session-auth')
+const { handleImageUpload, storeChatImage } = require('../chat-images')
 
 const router = express.Router()
 
@@ -170,7 +171,7 @@ router.get('/conversations', async (req, res) => {
     const conversations = await req.app.locals.db.query(
       `SELECT c.id, c.status, c.created_at AS createdAt, c.updated_at AS updatedAt,
               s.name AS visitorName, s.email AS visitorEmail,
-              (SELECT m.body FROM support_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS lastMessage
+              (SELECT COALESCE(NULLIF(m.body, ''), IF(m.image_gateway_id IS NOT NULL, 'Image attachment', 'Conversation started')) FROM support_messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS lastMessage
        FROM support_conversations c
        JOIN support_sessions s ON s.id = c.visitor_session_id
        WHERE c.status = ?
@@ -195,7 +196,7 @@ router.get('/conversations/:id/messages', async (req, res) => {
     )
     if (!conversations[0]) return res.status(404).json({ error: 'Conversation not found.' })
     const messages = await req.app.locals.db.query(
-      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id ASC',
+      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, image_url AS imageUrl, image_name AS imageName, image_mime_type AS imageMimeType, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id ASC',
       [id],
     )
     return res.json({ conversation: conversations[0], messages })
@@ -219,12 +220,42 @@ router.post('/conversations/:id/messages', async (req, res) => {
     )
     await req.app.locals.db.execute('UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id])
     const rows = await req.app.locals.db.query(
-      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
+      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, image_url AS imageUrl, image_name AS imageName, image_mime_type AS imageMimeType, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
       [id],
     )
     return res.status(201).json({ message: rows[0] })
   } catch (error) {
     return res.status(502).json({ error: error.message })
+  }
+})
+
+router.post('/conversations/:id/images', handleImageUpload, async (req, res) => {
+  const id = Number(req.params.id)
+  const body = String(req.body?.body || '').trim()
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid conversation ID.' })
+  if (body.length > 4000) return res.status(400).json({ error: 'Message must be 4,000 characters or fewer.' })
+  if (!req.file) return res.status(400).json({ error: 'Choose an image to upload.' })
+
+  const db = req.app.locals.db
+  let image
+  try {
+    const conversations = await db.query('SELECT id, status FROM support_conversations WHERE id = ? LIMIT 1', [id])
+    if (!conversations[0]) return res.status(404).json({ error: 'Conversation not found.' })
+    if (conversations[0].status !== 'open') return res.status(409).json({ error: 'This conversation is closed.' })
+    image = await storeChatImage(db, req.file)
+    await db.execute(
+      'INSERT INTO support_messages (conversation_id, sender_role, sender_name, body, image_gateway_id, image_url, image_name, image_mime_type) VALUES (?, \'admin\', ?, ?, ?, ?, ?, ?)',
+      [id, req.session.name, body, image.id, image.url, image.name, image.mimeType],
+    )
+    await db.execute('UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id])
+    const rows = await db.query(
+      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, image_url AS imageUrl, image_name AS imageName, image_mime_type AS imageMimeType, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
+      [id],
+    )
+    return res.status(201).json({ message: rows[0] })
+  } catch (error) {
+    if (image?.id) await db.deleteImage(image.id).catch(() => {})
+    return res.status(error.status || 502).json({ error: error.message })
   }
 })
 
@@ -238,6 +269,28 @@ router.patch('/conversations/:id/status', async (req, res) => {
     return res.json({ ok: true, status })
   } catch (error) {
     return res.status(502).json({ error: error.message })
+  }
+})
+
+router.delete('/conversations/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid conversation ID.' })
+  const db = req.app.locals.db
+  try {
+    const conversations = await db.query('SELECT id FROM support_conversations WHERE id = ? LIMIT 1', [id])
+    if (!conversations[0]) return res.status(404).json({ error: 'Conversation not found.' })
+    const images = await db.query('SELECT DISTINCT image_gateway_id AS imageId FROM support_messages WHERE conversation_id = ? AND image_gateway_id IS NOT NULL', [id])
+    for (const image of images) {
+      try {
+        await db.deleteImage(image.imageId)
+      } catch (error) {
+        if (!/image not found/i.test(error.message)) throw error
+      }
+    }
+    await db.execute('DELETE FROM support_conversations WHERE id = ?', [id])
+    return res.json({ ok: true })
+  } catch (error) {
+    return res.status(502).json({ error: error.message || 'Could not delete conversation images from the DBMS Gateway.' })
   }
 })
 

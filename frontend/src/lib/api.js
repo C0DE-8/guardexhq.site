@@ -9,7 +9,6 @@ const api = axios.create({
   baseURL: apiBaseUrl,
   timeout: 20000,
   withCredentials: true,
-  headers: { 'Content-Type': 'application/json' },
 })
 
 api.interceptors.response.use(undefined, (error) => {

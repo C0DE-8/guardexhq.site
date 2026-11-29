@@ -1,6 +1,6 @@
 const express = require('express')
 const { createOrResumeVisitorSession, getVisitorSession, requireRole, writeCookie } = require('./session-auth')
-const { imageUpload, storeChatImage } = require('../chat-images')
+const { handleImageUpload, storeChatImage } = require('../chat-images')
 
 const router = express.Router()
 
@@ -80,7 +80,7 @@ router.get('/messages', async (req, res) => {
   }
 })
 
-router.post('/messages/image', imageUpload.single('image'), async (req, res) => {
+router.post('/messages/image', handleImageUpload, async (req, res) => {
   const visitor = await visitorSession(req, res)
   if (!visitor) return
   const body = String(req.body?.body || '').trim()

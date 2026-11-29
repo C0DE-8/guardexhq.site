@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../../lib/api.js'
 
 function Admin() {
@@ -10,6 +10,9 @@ function Admin() {
   const [conversation, setConversation] = useState(null)
   const [messages, setMessages] = useState([])
   const [reply, setReply] = useState('')
+  const [replyImage, setReplyImage] = useState(null)
+  const [replyImagePreview, setReplyImagePreview] = useState('')
+  const replyImagePreviewUrl = useRef('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [activeView, setActiveView] = useState('inbox')
@@ -20,6 +23,17 @@ function Admin() {
   const [tipForm, setTipForm] = useState(null)
   const [tipError, setTipError] = useState('')
   const [tipSaved, setTipSaved] = useState(false)
+
+  useEffect(() => () => {
+    if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
+  }, [])
+
+  function chooseReplyImage(file) {
+    if (replyImagePreviewUrl.current) URL.revokeObjectURL(replyImagePreviewUrl.current)
+    replyImagePreviewUrl.current = file ? URL.createObjectURL(file) : ''
+    setReplyImagePreview(replyImagePreviewUrl.current)
+    setReplyImage(file)
+  }
 
   useEffect(() => {
     let active = true
@@ -116,12 +130,20 @@ function Admin() {
   async function sendReply(event) {
     event.preventDefault()
     const body = reply.trim()
-    if (!body || !selectedId || busy) return
+    if ((!body && !replyImage) || !selectedId || busy) return
     setBusy(true)
     setError('')
     try {
-      await api.post(`/admin/conversations/${selectedId}/messages`, { body })
+      if (replyImage) {
+        const form = new FormData()
+        form.append('image', replyImage)
+        form.append('body', body)
+        await api.post(`/admin/conversations/${selectedId}/images`, form)
+      } else {
+        await api.post(`/admin/conversations/${selectedId}/messages`, { body })
+      }
       setReply('')
+      chooseReplyImage(null)
       await Promise.all([refreshMessages(), refreshConversations()])
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Reply could not be sent.')
@@ -139,6 +161,26 @@ function Admin() {
       if (statusFilter !== status) setSelectedId(null)
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Could not update conversation status.')
+    }
+  }
+
+  async function deleteConversation() {
+    if (!selectedId || busy || !window.confirm('Delete this conversation and its shared images? This cannot be undone.')) return
+    const deletedId = selectedId
+    setBusy(true)
+    setError('')
+    try {
+      await api.delete(`/admin/conversations/${deletedId}`)
+      const remaining = conversations.filter((item) => item.id !== deletedId)
+      setConversations(remaining)
+      setSelectedId(remaining[0]?.id ?? null)
+      setConversation(null)
+      setMessages([])
+      await refreshConversations()
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || 'Could not delete this conversation.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -259,16 +301,30 @@ function Admin() {
             <>
               <header className="admin-thread-head">
                 <div><h2>{conversation?.visitorName || 'Loading conversation…'}</h2><p>{conversation?.visitorEmail}</p></div>
-                {conversation && <button type="button" onClick={() => updateStatus(conversation.status === 'open' ? 'closed' : 'open')}>{conversation.status === 'open' ? 'Close conversation' : 'Reopen conversation'}</button>}
+                {conversation && <div className="admin-thread-actions">
+                  <button type="button" onClick={() => updateStatus(conversation.status === 'open' ? 'closed' : 'open')}>{conversation.status === 'open' ? 'Close conversation' : 'Reopen conversation'}</button>
+                  <button className="admin-delete-button" disabled={busy} type="button" onClick={deleteConversation}>Delete</button>
+                </div>}
               </header>
               <div className="admin-thread-messages" aria-live="polite">
                 {messages.map((item) => <article className={`admin-message ${item.senderRole === 'admin' ? 'from-admin' : ''}`} key={item.id}>
-                  <div><strong>{item.senderName}</strong><time>{new Date(item.createdAt).toLocaleString()}</time></div><p>{item.body}</p>
+                  <div><strong>{item.senderName}</strong><time>{new Date(item.createdAt).toLocaleString()}</time></div>
+                  {item.body && <p>{item.body}</p>}
+                  {item.imageUrl && <a href={item.imageUrl} target="_blank" rel="noreferrer"><img className="admin-chat-image" src={item.imageUrl} alt={item.imageName || 'Image shared in chat'} loading="lazy" /></a>}
                 </article>)}
               </div>
               {conversation?.status === 'open' ? <form className="admin-reply-form" onSubmit={sendReply}>
-                <textarea maxLength="4000" onChange={(event) => setReply(event.target.value)} placeholder="Write a reply…" value={reply} />
-                <button className="button button-primary" disabled={!reply.trim() || busy} type="submit">Send reply</button>
+                <div className="admin-reply-fields">
+                  {replyImagePreview && <div className="chat-image-preview"><img src={replyImagePreview} alt="Selected image preview" /><button type="button" onClick={() => chooseReplyImage(null)} aria-label="Remove selected image">×</button></div>}
+                  <textarea maxLength="4000" onChange={(event) => setReply(event.target.value)} placeholder="Write a reply…" value={reply} />
+                  <label className="admin-image-attach">Attach image<input accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file && file.size > 8 * 1024 * 1024) setError('Images must be 8 MB or smaller.')
+                    else if (file) { setError(''); chooseReplyImage(file) }
+                    event.target.value = ''
+                  }} type="file" /></label>
+                </div>
+                <button className="button button-primary" disabled={(!reply.trim() && !replyImage) || busy} type="submit">Send reply</button>
               </form> : <p className="admin-closed-note">This conversation is closed.</p>}
             </>
           )}

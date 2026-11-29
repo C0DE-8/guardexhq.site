@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../lib/api.js'
 
 function ChatPanel({ officer, onClose }) {
@@ -7,9 +7,23 @@ function ChatPanel({ officer, onClose }) {
   const [conversation, setConversation] = useState(null)
   const [identity, setIdentity] = useState({ name: '', email: '' })
   const [message, setMessage] = useState('')
+  const [selectedImage, setSelectedImage] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
+  const imagePreviewUrl = useRef('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => () => {
+    if (imagePreviewUrl.current) URL.revokeObjectURL(imagePreviewUrl.current)
+  }, [])
+
+  function chooseImage(file) {
+    if (imagePreviewUrl.current) URL.revokeObjectURL(imagePreviewUrl.current)
+    imagePreviewUrl.current = file ? URL.createObjectURL(file) : ''
+    setImagePreview(imagePreviewUrl.current)
+    setSelectedImage(file)
+  }
 
   const refreshMessages = useCallback(async () => {
     try {
@@ -80,12 +94,20 @@ function ChatPanel({ officer, onClose }) {
   async function sendMessage(event) {
     event.preventDefault()
     const body = message.trim()
-    if (!body || sending) return
+    if ((!body && !selectedImage) || sending) return
     setSending(true)
     setError('')
     try {
-      await api.post('/support/messages', { body })
+      if (selectedImage) {
+        const form = new FormData()
+        form.append('image', selectedImage)
+        form.append('body', body)
+        await api.post('/support/messages/image', form)
+      } else {
+        await api.post('/support/messages', { body })
+      }
       setMessage('')
+      chooseImage(null)
       await refreshMessages()
     } catch (requestError) {
       if (requestError.response?.status === 401) {
@@ -134,9 +156,11 @@ function ChatPanel({ officer, onClose }) {
               <div className="chat-time">{visitor.name} · {visitor.email}</div>
               {messages.length === 0 && <p className="chat-empty">Send a message to open a conversation with our support team.</p>}
               {messages.map((item) => (
-                <p className={`chat-message ${item.senderRole === 'visitor' ? 'message-you' : 'message-officer'}`} key={item.id}>
-                  {item.senderRole === 'admin' && <strong>{item.senderName}: </strong>}{item.body}
-                </p>
+                <article className={`chat-message ${item.senderRole === 'visitor' ? 'message-you' : 'message-officer'}`} key={item.id}>
+                  {item.senderRole === 'admin' && <strong>{item.senderName}: </strong>}
+                  {item.body && <p>{item.body}</p>}
+                  {item.imageUrl && <a href={item.imageUrl} target="_blank" rel="noreferrer"><img src={item.imageUrl} alt={item.imageName || 'Image shared in chat'} loading="lazy" /></a>}
+                </article>
               ))}
               {conversation?.status === 'closed' && <p className="chat-closed-note">This conversation has been closed by the support team.</p>}
             </div>
@@ -145,9 +169,18 @@ function ChatPanel({ officer, onClose }) {
               <button className="chat-reopen" type="button" onClick={startConversation}>Start a new conversation</button>
             ) : (
               <form className="chat-composer" onSubmit={sendMessage}>
-                <label className="sr-only" htmlFor="chat-message">Your message</label>
-                <input id="chat-message" maxLength="4000" onChange={(event) => setMessage(event.target.value)} placeholder="Write a message…" value={message} />
-                <button type="submit" aria-label="Send message" disabled={!message.trim() || sending}>
+                <div className="chat-composer-main">
+                  {imagePreview && <div className="chat-image-preview"><img src={imagePreview} alt="Selected image preview" /><button type="button" onClick={() => chooseImage(null)} aria-label="Remove selected image">×</button></div>}
+                  <label className="sr-only" htmlFor="chat-message">Your message</label>
+                  <input id="chat-message" maxLength="4000" onChange={(event) => setMessage(event.target.value)} placeholder="Write a message…" value={message} />
+                </div>
+                <label className="chat-attach-button" aria-label="Attach an image" title="Attach an image">＋<input accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file && file.size > 8 * 1024 * 1024) setError('Images must be 8 MB or smaller.')
+                  else if (file) { setError(''); chooseImage(file) }
+                  event.target.value = ''
+                }} type="file" /></label>
+                <button type="submit" aria-label="Send message" disabled={(!message.trim() && !selectedImage) || sending}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14" /></svg>
                 </button>
               </form>

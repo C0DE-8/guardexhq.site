@@ -13,6 +13,16 @@ const imageUpload = multer({
   },
 })
 
+function handleImageUpload(req, res, next) {
+  imageUpload.single('image')(req, res, (error) => {
+    if (!error) return next()
+    const tooLarge = error.code === 'LIMIT_FILE_SIZE'
+    return res.status(tooLarge ? 413 : 400).json({
+      error: tooLarge ? 'Images must be 8 MB or smaller.' : error.message || 'Could not read the uploaded image.',
+    })
+  })
+}
+
 function hasValidImageSignature(file) {
   const bytes = file.buffer
   if (file.mimetype === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -54,4 +64,4 @@ async function storeChatImage(db, file) {
   }
 }
 
-module.exports = { imageUpload, storeChatImage }
+module.exports = { handleImageUpload, storeChatImage }
