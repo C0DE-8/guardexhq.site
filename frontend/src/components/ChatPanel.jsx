@@ -12,10 +12,21 @@ function ChatPanel({ officer, onClose }) {
   const [error, setError] = useState('')
 
   const refreshMessages = useCallback(async () => {
-    const { data } = await api.get('/support/messages')
-    setConversation(data.conversation)
-    setMessages(data.messages || [])
-  }, [])
+    try {
+      const { data } = await api.get('/support/messages')
+      setConversation(data.conversation)
+      setMessages(data.messages || [])
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        setIdentity({ name: visitor?.name || '', email: visitor?.email || '' })
+        setVisitor(null)
+        setConversation(null)
+        setMessages([])
+        setError('Your support session expired. Confirm your details to start a new chat.')
+      }
+      throw requestError
+    }
+  }, [visitor])
 
   useEffect(() => {
     let active = true
@@ -77,7 +88,15 @@ function ChatPanel({ officer, onClose }) {
       setMessage('')
       await refreshMessages()
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Message could not be sent. Please try again.')
+      if (requestError.response?.status === 401) {
+        setIdentity({ name: visitor?.name || '', email: visitor?.email || '' })
+        setVisitor(null)
+        setConversation(null)
+        setMessages([])
+        setError('Your support session expired. Confirm your details to start a new chat.')
+      } else {
+        setError(requestError.response?.data?.error || 'Message could not be sent. Please try again.')
+      }
     } finally {
       setSending(false)
     }

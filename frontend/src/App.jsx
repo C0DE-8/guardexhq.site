@@ -3,6 +3,7 @@ import Contact from './pages/contact/Contact.jsx'
 import Landing from './pages/landing/Landing.jsx'
 import Admin from './pages/admin/Admin.jsx'
 import AdminAuth from './pages/admin/AdminAuth.jsx'
+import NotFound from './pages/NotFound.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import SiteHeader from './components/SiteHeader.jsx'
 import './App.css'
@@ -34,11 +35,12 @@ function App() {
   }
 
   const isContactPage = path === '/contact' || path === '/contact/'
-  const isAdminPage = path === '/admin' || path === '/admin/'
+  const isAdminPage = path === '/admin/dashboard' || path === '/admin/dashboard/'
   const isAdminAuthPage = path === '/admin/auth' || path === '/admin/auth/'
 
   if (isAdminAuthPage) return <AdminAuth />
   if (isAdminPage) return <Admin />
+  if (path !== '/' && path !== '/contact' && path !== '/contact/') return <NotFound />
 
   return (
     <>
