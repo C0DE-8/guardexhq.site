@@ -1,9 +1,14 @@
 import axios from 'axios'
 
 const configuredApiUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, '')
-const apiBaseUrl = configuredApiUrl
+const configuredLocalApiUrl = configuredApiUrl && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configuredApiUrl)
   ? (configuredApiUrl.endsWith('/api') ? configuredApiUrl : `${configuredApiUrl}/api`)
-  : import.meta.env.PROD ? 'https://api.guardexhq.site/api' : '/api'
+  : null
+const apiBaseUrl = import.meta.env.DEV
+  ? configuredLocalApiUrl || '/api'
+  : configuredApiUrl
+    ? (configuredApiUrl.endsWith('/api') ? configuredApiUrl : `${configuredApiUrl}/api`)
+    : 'https://api.guardexhq.site/api'
 
 const api = axios.create({
   baseURL: apiBaseUrl,
