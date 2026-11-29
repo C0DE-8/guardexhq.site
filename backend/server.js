@@ -45,6 +45,10 @@ app.locals.db = db
 app.use('/health', healthRouter)
 app.use('/api/health', healthRouter)
 app.use('/api/safety-tips', safetyTipsRouter)
+app.use(['/api/support', '/api/admin'], (_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store')
+  next()
+})
 app.use('/api/support', supportRouter)
 app.use('/api/admin', adminRouter)
 

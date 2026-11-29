@@ -26,6 +26,10 @@ function Admin() {
     api.get('/admin/session')
       .then(({ data }) => {
         if (!active) return
+        if (!data?.admin) {
+          window.location.replace('/admin/auth')
+          return
+        }
         setAdmin(data.admin)
         if (data.admin.mustChangePassword) setActiveView('account')
       })

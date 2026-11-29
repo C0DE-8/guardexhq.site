@@ -10,7 +10,11 @@ function AdminAuth() {
   useEffect(() => {
     let active = true
     api.get('/admin/session')
-      .then(() => { if (active) window.location.replace('/admin/dashboard') })
+      .then(({ data }) => {
+        if (!active) return
+        if (data?.admin) window.location.replace('/admin/dashboard')
+        else setError('No active admin session. Sign in below.')
+      })
       .catch((requestError) => {
         if (active && requestError.response?.status !== 401) setError(requestError.response?.data?.error || 'Could not check your admin session.')
       })
