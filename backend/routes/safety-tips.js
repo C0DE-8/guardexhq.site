@@ -15,7 +15,7 @@ router.get('/', async (req, res) => {
     )
     return res.json({ tips })
   } catch (error) {
-    return res.status(500).json({ ok: false, error: error.message })
+    return res.status(502).json({ ok: false, error: error.message })
   }
 })
 

@@ -8,6 +8,6 @@
 
 ## DBMS Gateway
 
-The API uses the shared `diamond-sql` project connector and reads only the gateway settings from `backend/.env`. Copy `backend/.env.example` to `backend/.env`, then set the full `SITE_ID` and `API_KEY` issued for this app. The DBMS Gateway must already have this project registered with its MySQL details. Direct MySQL connection values do not belong in this app.
+The API uses the local `backend/diamond-sql.js` client adapted from the `test/shop-backend` example and reads only gateway settings from `backend/.env`. Copy `backend/.env.example` to `backend/.env`, then set the full `SITE_ID` and `API_KEY` issued for this app. The DBMS Gateway must already have this project registered with its MySQL details. Direct MySQL connection values do not belong in this app.
 
 `GET /health` and `GET /api/health` call `db.status()`. `GET /api/safety-tips` reads published records from `safety_tips` (`id`, `title`, `summary`, `category`, `is_published`, and `sort_order`). Until gateway credentials and the table are configured, the frontend displays its built-in general tips.

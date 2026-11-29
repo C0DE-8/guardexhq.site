@@ -19,7 +19,7 @@ function dbConfigMissing() {
 let db
 if (!dbConfigMissing()) {
   try {
-    const { connectProject } = require('diamond-sql')
+    const { connectProject } = require('./diamond-sql')
     db = connectProject(process.env.SITE_ID, {
       apiKey: process.env.API_KEY,
       dbmsUrl: process.env.DBMS_URL,
