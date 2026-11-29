@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import communityGathering from '../../assets/photos/community-gathering.jpg'
 import communityConversation from '../../assets/photos/community-conversation.jpg'
-import communityPolicing from '../../assets/photos/community-policing.png'
+import communityPolicing from '../../assets/photos/community-policing.jpg'
 import Reveal from '../../components/Reveal.jsx'
 
 const services = [

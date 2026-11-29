@@ -2,6 +2,8 @@ require('dotenv').config()
 
 const cors = require('cors')
 const express = require('express')
+const healthRouter = require('./routes/health')
+const safetyTipsRouter = require('./routes/safety-tips')
 
 const app = express()
 const port = Number(process.env.PORT || 4000)
@@ -24,51 +26,14 @@ if (!dbConfigMissing()) {
       timeoutMs: Number(process.env.DBMS_TIMEOUT_MS || 15000),
     })
   } catch (error) {
-    console.error('Could not initialize the diamond-sql gateway client:', error.message)
+    console.error(`Could not initialize the diamond-sql gateway client: ${error.message}`)
   }
 }
 
-app.get('/api/health', async (_req, res) => {
-  if (!db) {
-    return res.status(503).json({
-      ok: false,
-      error: 'DBMS Gateway is not configured. Set SITE_ID, API_KEY, and DBMS_URL in backend/.env.',
-    })
-  }
-
-  try {
-    const gateway = await db.status()
-    return res.json({ ok: true, gateway })
-  } catch (error) {
-    return res.status(503).json({ ok: false, error: error.message })
-  }
-})
-
-app.get('/health', async (_req, res) => {
-  if (!db) return res.status(503).json({ ok: false, error: 'DBMS Gateway is not configured.' })
-  try {
-    const gateway = await db.status()
-    return res.json({ ok: true, gateway })
-  } catch (error) {
-    return res.status(503).json({ ok: false, error: error.message })
-  }
-})
-
-app.get('/api/safety-tips', async (_req, res) => {
-  if (!db) {
-    return res.status(503).json({ ok: false, error: 'DBMS Gateway is not configured.' })
-  }
-
-  try {
-    const rows = await db.query(
-      'SELECT id, title, summary, category FROM safety_tips WHERE is_published = ? ORDER BY sort_order ASC, id ASC',
-      [1],
-    )
-    return res.json({ tips: rows })
-  } catch (error) {
-    return res.status(500).json({ ok: false, error: error.message })
-  }
-})
+app.locals.db = db
+app.use('/health', healthRouter)
+app.use('/api/health', healthRouter)
+app.use('/api/safety-tips', safetyTipsRouter)
 
 app.use((error, _req, res, _next) => {
   console.error(error)
