@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import communityGathering from '../../assets/photos/community-gathering.jpg'
 import communityConversation from '../../assets/photos/community-conversation.jpg'
+import communityPolicing from '../../assets/photos/community-policing.png'
 import Reveal from '../../components/Reveal.jsx'
 
 const services = [
@@ -50,6 +52,19 @@ const resourceCards = [
   },
 ]
 
+const responseSteps = [
+  ['01', 'Tell us what you need', 'Ask a question, request a local resource, or share a non-urgent concern.'],
+  ['02', 'Connect with the right team', 'We’ll help direct your message to the community team best placed to assist.'],
+  ['03', 'Get a clear next step', 'We’ll respond with information, support options, or the right local contact.'],
+]
+
+const safetyTips = [
+  ['At home', 'Lock doors and windows, use exterior lighting, and ask a trusted neighbor to keep an eye on your home when you travel.', 'HOME SAFETY'],
+  ['On the move', 'Stay aware of your surroundings, plan a well-lit route, and let someone you trust know when you expect to arrive.', 'PERSONAL SAFETY'],
+  ['Online', 'Pause before sharing personal details or clicking unexpected links. Verify urgent requests through a trusted number or website.', 'DIGITAL SAFETY'],
+  ['In an emergency', 'Move to a safer place if you can and call your local emergency number. This site and its chat are not emergency services.', 'URGENT HELP'],
+]
+
 function ServiceIcon({ type }) {
   if (type === 'people') {
     return (
@@ -75,39 +90,22 @@ function ServiceIcon({ type }) {
   )
 }
 
-function HeroArtwork() {
-  return (
-    <div className="hero-art" aria-label="Illustration of a welcoming neighborhood" role="img">
-      <div className="art-sun" />
-      <div className="art-label"><span /> COMMUNITY FIRST</div>
-      <svg className="neighborhood-art" viewBox="0 0 600 480" aria-hidden="true">
-        <path className="art-ground" d="M0 365c91-44 157-34 235-9 102 32 191-7 365-26v150H0z" />
-        <path className="building building-back" d="M46 239h99v145H46zM62 205h66v34H62z" />
-        <path className="building-window" d="M61 258h22v28H61zm45 0h22v28h-22zm-45 47h22v28H61zm45 0h22v28h-22z" />
-        <path className="building building-mid" d="M393 222h133v174H393zM412 189h95v33h-95z" />
-        <path className="building-window" d="M412 241h24v29h-24zm43 0h24v29h-24zm43 0h13v29h-13zm-86 48h24v29h-24zm43 0h24v29h-24zm43 0h13v29h-13z" />
-        <path className="house" d="m155 299 76-64 78 64v110H155z" />
-        <path className="house-roof" d="m143 303 88-76 90 76-12 14-78-66-77 66z" />
-        <path className="house-door" d="M211 340h37v69h-37z" />
-        <path className="house-window" d="M170 323h27v29h-27zm71 0h27v29h-27z" />
-        <path className="tree-trunk" d="M90 339h10v45H90zm420 10h10v42h-10z" />
-        <circle className="tree" cx="95" cy="324" r="27" />
-        <circle className="tree tree-light" cx="514" cy="331" r="33" />
-        <path className="pathway" d="M248 409c14-20 27-27 38-31 13 4 27 16 40 31l52 71H197z" />
-        <circle className="badge-circle" cx="302" cy="139" r="61" />
-        <path className="badge-shield" d="m302 94 32 11v26c0 21-14 37-32 47-18-10-32-26-32-47v-26z" />
-        <path className="badge-check" d="m289 131 9 9 19-21" />
-        <path className="art-spark" d="M415 108v17m-8.5-8.5h17M185 116v12m-6-6h12" />
-      </svg>
-      <div className="art-caption">
-        <span className="caption-icon">✳</span>
-        <span><strong>People first.</strong><small>Safety starts with connection.</small></span>
-      </div>
-    </div>
-  )
-}
-
 function Landing({ onNavigate }) {
+  const [tips, setTips] = useState(safetyTips)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/safety-tips')
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.tips) && data.tips.length) {
+          setTips(data.tips.map((tip) => [tip.title, tip.summary, tip.category]))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
   return (
     <>
       <div className="notice-bar">
@@ -119,25 +117,67 @@ function Landing({ onNavigate }) {
       <section className="hero-section">
         <div className="hero-copy">
           <div className="eyebrow"><span /> YOUR NEIGHBORHOOD. OUR COMMITMENT.</div>
-          <h1>Here for you.<br /><span>Here for each other.</span></h1>
+          <h1>Community safety<br /><span>starts with connection.</span></h1>
           <p className="hero-description">
-            A safer community begins with a conversation. Connect with our team, find local resources, and get the support you need.
+            Get clear, human support from your local community team. Ask a question, share a concern, or find the right resource for what comes next.
           </p>
           <div className="hero-actions">
             <a className="button button-primary" href="/contact" onClick={(event) => onNavigate(event, '/contact')}>
-              Talk to an officer <span aria-hidden="true">↗</span>
+              Connect with our team <span aria-hidden="true">↗</span>
             </a>
             <a className="text-link" href="#services">Explore services <span aria-hidden="true">↓</span></a>
           </div>
           <div className="hero-note">
             <div className="avatar-stack" aria-hidden="true"><span>J</span><span>M</span><span>A</span></div>
-            <p><strong>Real people, ready to help.</strong><br />Our community team is just a message away.</p>
+            <p><strong>A clear next step, from a real person.</strong><br />Our community team is here to listen.</p>
           </div>
         </div>
         <Reveal as="div" className="hero-art-wrap" direction="right">
-          <HeroArtwork />
+          <div className="hero-photo-card">
+            <img src={communityPolicing} alt="Community police officers speaking with neighbors at a local gathering" />
+            <div className="hero-photo-caption"><span className="photo-status-dot" /><span><strong>Here for our community</strong><small>Local support starts with a conversation</small></span></div>
+          </div>
         </Reveal>
       </section>
+
+      <Reveal as="section" className="response-section" aria-labelledby="response-title">
+        <div className="response-heading">
+          <div>
+            <div className="eyebrow"><span /> HOW COMMUNITY SUPPORT WORKS</div>
+            <h2 id="response-title">A simple path to the right support.</h2>
+          </div>
+          <p>Getting support should feel straightforward. Here’s what to expect when you reach out.</p>
+        </div>
+        <div className="response-grid">
+          {responseSteps.map(([number, title, copy]) => (
+            <article className="response-card" key={number}>
+              <span className="response-number">{number}</span>
+              <div className="response-card-copy"><h3>{title}</h3><p>{copy}</p></div>
+              {number !== '03' && <span className="response-arrow" aria-hidden="true">→</span>}
+            </article>
+          ))}
+        </div>
+      </Reveal>
+
+      <Reveal as="section" className="safety-section" aria-labelledby="safety-title">
+        <div className="safety-heading">
+          <div>
+            <div className="eyebrow"><span /> PRACTICAL TIPS FOR EVERYDAY SAFETY</div>
+            <h2 id="safety-title">Small steps can make a difference.</h2>
+          </div>
+          <p>Simple reminders for home, on the move, and online. For an emergency, call your local emergency number.</p>
+        </div>
+        <div className="safety-grid">
+          {tips.map(([title, copy, label], index) => (
+            <article className={`safety-card safety-card-${index + 1}`} key={title}>
+              <span className="safety-label">{label}</span>
+              <h3>{title}</h3>
+              <p>{copy}</p>
+            </article>
+          ))}
+        </div>
+        <p className="safety-note">General information only. Follow local guidance and contact emergency services for immediate danger.</p>
+      </Reveal>
 
       <Reveal as="section" className="services-section" id="services">
         <div className="section-heading">
