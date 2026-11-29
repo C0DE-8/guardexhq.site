@@ -1,5 +1,6 @@
 const express = require('express')
-const { createVisitorSession, getVisitorSession, requireRole, writeCookie } = require('./session-auth')
+const { createOrResumeVisitorSession, getVisitorSession, requireRole, writeCookie } = require('./session-auth')
+const { imageUpload, storeChatImage } = require('../chat-images')
 
 const router = express.Router()
 
@@ -49,9 +50,9 @@ router.post('/session', async (req, res) => {
 
     const db = req.app.locals.db
     if (!db) return res.status(503).json({ error: 'Support chat is temporarily unavailable.' })
-    const created = await createVisitorSession(db, { name, email })
+    const created = await createOrResumeVisitorSession(db, { name, email })
     writeCookie(res, created.token, 'visitor')
-    return res.status(201).json({ visitor: { name, email }, resumed: false })
+    return res.status(created.resumed ? 200 : 201).json({ visitor: { name: created.name, email: created.email }, resumed: created.resumed })
   } catch (error) {
     return res.status(503).json({ error: error.message })
   }
@@ -64,18 +65,48 @@ router.get('/messages', async (req, res) => {
   try {
     const db = req.app.locals.db
     const conversations = await db.query(
-      'SELECT id, status FROM support_conversations WHERE visitor_session_id = ? ORDER BY id DESC LIMIT 1',
+      "SELECT id, status FROM support_conversations WHERE visitor_session_id = ? ORDER BY (status = 'open') DESC, id DESC LIMIT 1",
       [visitor.id],
     )
     const conversation = conversations[0]
     if (!conversation) return res.json({ conversation: null, messages: [] })
     const messages = await db.query(
-      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id ASC',
+      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, image_url AS imageUrl, image_name AS imageName, image_mime_type AS imageMimeType, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id ASC',
       [conversation.id],
     )
     return res.json({ conversation, messages })
   } catch (error) {
     return res.status(502).json({ error: error.message })
+  }
+})
+
+router.post('/messages/image', imageUpload.single('image'), async (req, res) => {
+  const visitor = await visitorSession(req, res)
+  if (!visitor) return
+  const body = String(req.body?.body || '').trim()
+  if (!req.file && !body) return res.status(400).json({ error: 'Choose an image or write a message.' })
+  if (body.length > 4000) return res.status(400).json({ error: 'Message must be 4,000 characters or fewer.' })
+  if (!req.file) return res.status(400).json({ error: 'Choose an image to upload.' })
+
+  const db = req.app.locals.db
+  let image
+  try {
+    const conversationId = await findOrCreateOpenConversation(db, visitor)
+    if (!conversationId) return res.status(502).json({ error: 'Could not open a support conversation.' })
+    image = await storeChatImage(db, req.file)
+    await db.execute(
+      'INSERT INTO support_messages (conversation_id, sender_role, sender_name, body, image_gateway_id, image_url, image_name, image_mime_type) VALUES (?, \'visitor\', ?, ?, ?, ?, ?, ?)',
+      [conversationId, visitor.name, body, image.id, image.url, image.name, image.mimeType],
+    )
+    await db.execute('UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [conversationId])
+    const rows = await db.query(
+      'SELECT id, sender_role AS senderRole, sender_name AS senderName, body, image_url AS imageUrl, image_name AS imageName, image_mime_type AS imageMimeType, created_at AS createdAt FROM support_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
+      [conversationId],
+    )
+    return res.status(201).json({ conversationId, message: rows[0] })
+  } catch (error) {
+    if (image?.id) await db.deleteImage(image.id).catch(() => {})
+    return res.status(error.status || 502).json({ error: error.message })
   }
 })
 

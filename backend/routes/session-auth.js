@@ -66,14 +66,40 @@ async function requireRole(req, res, role) {
   }
 }
 
-async function createVisitorSession(db, { name, email }) {
+async function createOrResumeVisitorSession(db, { name, email }) {
+  async function findExisting() {
+    const rows = await db.query(
+      "SELECT id, name, email FROM support_sessions WHERE role = 'visitor' AND email = ? LIMIT 1",
+      [email],
+    )
+    return rows[0] || null
+  }
+
+  async function issueSession(existing) {
+    const token = crypto.randomBytes(32).toString('hex')
+    await db.execute(
+      'UPDATE support_sessions SET token_hash = ?, expires_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY), last_seen_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [hashToken(token), SESSION_DAYS, existing.id],
+    )
+    return { id: existing.id, token, role: 'visitor', name: existing.name, email: existing.email, resumed: true }
+  }
+
+  const existing = await findExisting()
+  if (existing) return issueSession(existing)
+
   const token = crypto.randomBytes(32).toString('hex')
   const id = crypto.randomUUID()
-  await db.execute(
-    "INSERT INTO support_sessions (id, token_hash, role, name, email, expires_at) VALUES (?, ?, 'visitor', ?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY))",
-    [id, hashToken(token), name, email, SESSION_DAYS],
-  )
-  return { id, token, role: 'visitor', name, email }
+  try {
+    await db.execute(
+      "INSERT INTO support_sessions (id, token_hash, role, name, email, expires_at) VALUES (?, ?, 'visitor', ?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY))",
+      [id, hashToken(token), name, email, SESSION_DAYS],
+    )
+    return { id, token, role: 'visitor', name, email, resumed: false }
+  } catch (error) {
+    const racedSession = await findExisting()
+    if (!racedSession) throw error
+    return issueSession(racedSession)
+  }
 }
 
 async function createAdminSession(db, { adminUserId }) {
@@ -102,7 +128,7 @@ function hashPassword(password) {
 module.exports = {
   clearCookie,
   createAdminSession,
-  createVisitorSession,
+  createOrResumeVisitorSession,
   getAdminSession,
   getVisitorSession,
   hashPassword,
